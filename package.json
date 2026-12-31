@@ -1,6 +1,6 @@
 {
-  "name": "context-compaction",
-  "version": "1.0.1",
+  "name": "context-compaction-trigger",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,8 +12,8 @@
     "engines": {
       "openchamber": ">=2.12.1"
     },
-    "id": "context-compaction",
-    "name": "Context Compaction",
+    "id": "context-compaction-trigger",
+    "name": "Context Compaction Trigger",
     "icon": "assets/icon.svg",
     "contributes": {
       "opencodePlugin": {
@@ -23,7 +23,7 @@
             "id": "leadTokens",
             "label": "Lead-Sessions (Token)",
             "type": "number",
-            "description": "Ab diesem geschätzten Kontext wird eine Top-Level-Session verdichtet.",
+            "description": "Ab diesem geschätzten Kontext fordert das Plugin die vorhandene OpenCode-Compaction für eine Top-Level-Session an.",
             "default": 200000,
             "min": 1000,
             "max": 10000000,
@@ -33,7 +33,7 @@
             "id": "subagentTokens",
             "label": "Subagenten (Token)",
             "type": "number",
-            "description": "Ab diesem geschätzten Kontext wird eine Child-Session verdichtet.",
+            "description": "Ab diesem geschätzten Kontext fordert das Plugin die vorhandene OpenCode-Compaction für eine Child-Session an.",
             "default": 240000,
             "min": 1000,
             "max": 10000000,

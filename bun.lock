@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "context-compaction",
+      "name": "context-compaction-trigger",
       "dependencies": {
         "@openchamber/sdk": "2.12.1",
       },

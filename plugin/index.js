@@ -87,13 +87,13 @@ function createMonitor(ctx, options = {}, timing = {}) {
       await ctx.session.compact({ sessionID, delivery: "queue" })
       lastTrigger.set(sessionID, messageID)
       console.info(
-        `[context-compaction] ${role} session ${sessionID}: ~${Math.round(estimated)} tokens >= ${limit}; compaction queued`,
+        `[context-compaction-trigger] ${role} session ${sessionID}: ~${Math.round(estimated)} tokens >= ${limit}; compaction queued`,
       )
     } catch (error) {
       pending.delete(sessionID)
       retryAfter.set(sessionID, now() + FAILURE_BACKOFF_MS)
       console.error(
-        `[context-compaction] Could not queue compaction for ${sessionID}: ${messageOf(error)}`,
+        `[context-compaction-trigger] Could not queue compaction for ${sessionID}: ${messageOf(error)}`,
       )
     }
   }
@@ -172,13 +172,13 @@ async function setup(ctx) {
           try {
             await monitor.handleEvent(event)
           } catch (error) {
-            console.error(`[context-compaction] Event failed: ${messageOf(error)}`)
+            console.error(`[context-compaction-trigger] Event failed: ${messageOf(error)}`)
           }
         }
         if (!stopped) throw new Error("OpenCode event stream ended")
       } catch (error) {
         if (stopped || controller.signal.aborted) break
-        console.error(`[context-compaction] Event stream failed: ${messageOf(error)}`)
+        console.error(`[context-compaction-trigger] Event stream failed: ${messageOf(error)}`)
         await waitBeforeReconnect(retryDelay)
         retryDelay = Math.min(retryDelay * 2, 15_000)
       }
@@ -205,6 +205,6 @@ export const internals = {
 }
 
 export default {
-  id: "context-compaction",
+  id: "context-compaction-trigger",
   setup,
 }
