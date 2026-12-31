@@ -7,6 +7,17 @@
 
 A local OpenChamber extension with an OpenCode plugin for centralized, model-independent compaction thresholds.
 
+## Default behavior and added value
+
+Compaction is already available without this extension; the extension adds another way to control when it is requested.
+
+- **OpenCode:** automatic compaction is enabled by default. Its threshold is relative to each model's usable context window, not a fixed token count. Current OpenCode V2 defaults reserve **15% of the window (at least 16,000 tokens)** and keep approximately **15,000 tokens** of recent conversation beside the summary. OpenChamber exposes these options under **Settings → Sessions → Compaction**, and project-level OpenCode configuration can override them.
+- **OpenChamber:** depending on the version, OpenChamber can add its own session automation. As of December 2026, current `main` compacts an idle, marked lead after its provider cache expires when its context reaches **300,000 tokens**, or **75% of a smaller model window**. This sleep compaction can be disabled under **Settings → Chat → Leads**. It is not a general step-boundary threshold for every top-level and child session.
+
+**Added value:** Context Compaction provides centralized, absolute, role-specific thresholds at step boundaries: separately for lead/top-level sessions and child/subagent sessions, independent of the model window. It supplements rather than disables OpenCode or OpenChamber automation, so another applicable mechanism can still compact earlier.
+
+Sources: [OpenCode compaction](https://opencode.ai/docs/compaction), [OpenChamber sleep-compaction change](https://github.com/openchamber/openchamber/commit/250b95c8873e86cf63069818cf6ec21129e7caec), and [OpenChamber session-lead documentation](https://github.com/openchamber/openchamber/blob/250b95c8873e86cf63069818cf6ec21129e7caec/packages/web/server/lib/session-lead/DOCUMENTATION.md).
+
 ## Behavior
 
 - **Top-level/lead sessions:** compaction starts at approximately **200,000 tokens** by default.
