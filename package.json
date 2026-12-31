@@ -1,0 +1,49 @@
+{
+  "name": "context-compaction",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node --check plugin/index.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "openchamber": {
+    "apiVersion": 1,
+    "engines": {
+      "openchamber": ">=2.12.1"
+    },
+    "id": "context-compaction",
+    "name": "Context Compaction",
+    "icon": "assets/icon.svg",
+    "contributes": {
+      "opencodePlugin": {
+        "entry": "plugin",
+        "options": [
+          {
+            "id": "leadTokens",
+            "label": "Lead-Sessions (Token)",
+            "type": "number",
+            "description": "Ab diesem geschätzten Kontext wird eine Top-Level-Session verdichtet.",
+            "default": 200000,
+            "min": 1000,
+            "max": 10000000,
+            "step": 1000
+          },
+          {
+            "id": "subagentTokens",
+            "label": "Subagenten (Token)",
+            "type": "number",
+            "description": "Ab diesem geschätzten Kontext wird eine Child-Session verdichtet.",
+            "default": 240000,
+            "min": 1000,
+            "max": 10000000,
+            "step": 1000
+          }
+        ]
+      }
+    }
+  },
+  "dependencies": {
+    "@openchamber/sdk": "2.12.1"
+  }
+}
