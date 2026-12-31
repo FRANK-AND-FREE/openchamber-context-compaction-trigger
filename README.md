@@ -1,30 +1,34 @@
 # Context Compaction
 
-Lokale OpenChamber-Extension mit einem OpenCode-Plugin für zentrale, modellunabhängige Compaction-Schwellen.
+## AI-generated documentation
 
-## Verhalten
+**The entire project documentation, including this README, is AI-generated.** It may contain errors or omissions and should be reviewed before use.
 
-- **Top-Level-/Lead-Sessions:** standardmäßig Compaction ab etwa **200.000 Token**.
-- **Child-/Subagenten-Sessions:** standardmäßig Compaction ab etwa **240.000 Token**.
-- Beide Werte lassen sich unter **Settings → Extensions → Context Compaction** ändern. OpenChamber lädt das Plugin bei einer Änderung neu.
-- Die Anforderung wird mit `delivery: "queue"` eingereiht und überholt keine wartenden Nutzernachrichten.
-- Doppelte Anforderungen, fehlgeschlagene Requests und gelöschte Sessions werden behandelt. Bei einem Fehler versucht das Plugin es nach 60 Sekunden an einem späteren Schritt erneut.
+A local OpenChamber extension with an OpenCode plugin for centralized, model-independent compaction thresholds.
 
-Es gibt kein Panel und keinen Node-Service. Das Plugin läuft nach der Installation in OpenCode mit dessen vollen Rechten.
+## Behavior
 
-## Messgrenze
+- **Top-level/lead sessions:** compaction starts at approximately **200,000 tokens** by default.
+- **Child/subagent sessions:** compaction starts at approximately **240,000 tokens** by default.
+- Both values can be changed under **Settings → Extensions → Context Compaction**. OpenChamber reloads the plugin when a value changes.
+- Compaction requests use `delivery: "queue"` and therefore do not overtake waiting user messages.
+- Duplicate requests, failed requests, and deleted sessions are handled. After an error, the plugin retries after 60 seconds at a later step.
 
-Die Schätzung nach einem Modellschritt entspricht OpenCodes eigener Berechnung:
+There is no panel and no Node service. After installation, the plugin runs inside OpenCode with OpenCode's full permissions.
+
+## Measurement limit
+
+The estimate after a model step matches OpenCode's own calculation:
 
 ```text
 input + cache.read + cache.write + output + reasoning
 ```
 
-Tool-Ergebnisse, die nach der letzten Modellantwort entstanden sind, fehlen bis zur nächsten Provider-Messung. Die Auslösung erfolgt daher an Schrittgrenzen und ist nicht token-genau. Kleinere native Modellfenster können weiterhin früher durch OpenCodes automatische Compaction verdichtet werden.
+Tool results produced after the latest model response are not included until the next provider measurement. Triggering therefore happens at step boundaries and is not token-exact. Smaller native model windows may still trigger OpenCode's automatic compaction earlier.
 
-Compaction fasst älteren Gesprächsverlauf zusammen und ist verlustbehaftet. Die Extension ist eine Compaction-Schwelle, keine harte Abbruchgrenze und kein Verbrauchs- oder Kostenlimit.
+Compaction summarizes older conversation history and is lossy. This extension provides a compaction threshold, not a hard abort limit or a usage/cost limit.
 
-## Entwicklung
+## Development
 
 ```sh
 npm test
@@ -32,26 +36,26 @@ npm run check
 npx bunx openchamber-guest-check
 ```
 
-Wichtige Dateien:
+Important files:
 
-- `package.json`: Manifest und die beiden Einstellungsfelder
-- `plugin/index.js`: OpenCode-Plugin ohne Imports
-- `tests/context-compaction.test.js`: Unit-Tests mit simuliertem OpenCode-Kontext
-- `assets/icon.svg`: Extension-Icon
-- `.github/workflows/check.yml`: CI mit Tests und OpenChamber-Paketcheck
+- `package.json`: manifest and the two settings fields
+- `plugin/index.js`: OpenCode plugin without imports
+- `tests/context-compaction.test.js`: unit tests with a simulated OpenCode context
+- `assets/icon.svg`: extension icon
+- `.github/workflows/check.yml`: CI with tests and the OpenChamber package check
 
-## Installation aus GitHub
+## Installation from GitHub
 
-Nach dem Veröffentlichen des Repositories kann die Extension auf anderen Instanzen über diesen Link oder über **Settings → Extensions** mit der Repository-URL installiert werden:
+After the repository has been published, the extension can be installed on other instances using this link or through **Settings → Extensions** with the repository URL:
 
 [Install Context Compaction](openchamber://extensions/install?url=https%3A%2F%2Fgithub.com%2FFRANK-AND-FREE%2Fopenchamber-context-compaction)
 
-Repository-URL:
+Repository URL:
 
 ```text
 https://github.com/FRANK-AND-FREE/openchamber-context-compaction
 ```
 
-## Hinweis ohne Funktionsgarantie
+## No warranty
 
-Die Extension wird ohne Gewähr bereitgestellt. Es kann keine Garantie übernommen werden, dass sie in jeder OpenChamber-/OpenCode-Version, auf jeder Instanz oder mit jedem Provider funktioniert. Bitte vor dem produktiven Einsatz in einer Testinstanz prüfen.
+The extension is provided without warranty. No guarantee can be made that it will work with every OpenChamber/OpenCode version, on every instance, or with every provider. Please test it in a test instance before production use.
