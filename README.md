@@ -1,8 +1,9 @@
 # Context Compaction
 
-## AI-generated documentation
-
-**The entire project documentation, including this README, is AI-generated.** It may contain errors or omissions and should be reviewed before use.
+> [!NOTE]
+> **AI-generated documentation**
+>
+> The entire project documentation, including this README, is AI-generated. It may contain errors or omissions and should be reviewed before use.
 
 A local OpenChamber extension with an OpenCode plugin for centralized, model-independent compaction thresholds.
 
