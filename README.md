@@ -1,9 +1,9 @@
 # Context Compaction Trigger
 
 > [!NOTE]
-> **AI-generated documentation**
+> **AI-generated repository**
 >
-> The entire project documentation, including this README, is AI-generated. It may contain errors or omissions and should be reviewed before use.
+> This entire repository, including all source code, tests, configuration, and documentation, is AI-generated. It may contain errors, security issues, or omissions. Review it carefully before use.
 
 An OpenChamber extension with an OpenCode plugin that requests OpenCode's existing compaction at centralized, model-independent token thresholds.
 
