@@ -21,6 +21,14 @@ Context Compaction Trigger adds centralized, absolute, role-specific trigger thr
 
 There is no panel and no Node service. After installation, the plugin runs inside OpenCode with OpenCode's full permissions.
 
+## Trigger visibility
+
+When OpenCode confirms that a compaction started from this plugin's own request, the plugin logs the start immediately and schedules a synthetic chat notice for after the session becomes idle (`ctx.session.wait()`). This prevents the notice from being consumed as new work by the compaction's own drain. The notice names **Context Compaction Trigger**, the session role, the estimated token count, and the configured threshold that was reached. It uses `delivery: "queue"` and `resume: false`; submitting it after idle does not wake the agent, but the notice is stored as synthetic input and can later be included in model context.
+
+The plugin gives each request an explicit `msg_...` ID and correlates it with `session.compaction.started` and `session.compaction.failed`. Plugin-owned start, completion, failure, and cancellation events are written to the OpenCode log with the request ID and trigger details. Automatic compactions, external manual compactions, and coalesced requests are **not** labeled as plugin-triggered; available reason and input IDs are logged as unattributed instead. If OpenCode coalesces a request with an existing inbox item or does not return the same ID, no plugin chat notice is emitted.
+
+The chat notice depends on OpenCode/OpenChamber delivering and rendering synthetic notices; the detailed log remains available in the OpenCode server log. If live correlation is unavailable, events are logged as unattributed rather than guessed.
+
 ## Measurement limit
 
 The estimate after a model step matches OpenCode's own calculation:

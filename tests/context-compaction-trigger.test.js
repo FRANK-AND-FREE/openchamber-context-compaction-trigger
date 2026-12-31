@@ -20,10 +20,12 @@ const step = (sessionID, messageID, tokens) => ({
   data: { sessionID, assistantMessageID: messageID, tokens },
 })
 
-const event = (type, sessionID) => ({ type, data: { sessionID } })
+const event = (type, sessionID, data = {}) => ({ type, data: { sessionID, ...data } })
+const started = (sessionID, inputID, reason = "manual") =>
+  event("session.compaction.started", sessionID, { inputID, reason })
 
-function fakeContext(session, compactImpl) {
-  const calls = { get: [], compact: [] }
+function fakeContext(session, compactImpl, waitImpl) {
+  const calls = { get: [], compact: [], synthetic: [], wait: [] }
   const ctx = {
     session: {
       async get(input) {
@@ -33,12 +35,32 @@ function fakeContext(session, compactImpl) {
       async compact(input) {
         calls.compact.push(input)
         if (compactImpl) return compactImpl(input)
-        return { id: "msg_inbox" }
+        return { id: input.id ?? "msg_inbox" }
+      },
+      async synthetic(input) {
+        calls.synthetic.push(input)
+        return { id: input.id ?? "msg_synthetic" }
+      },
+      async wait(input) {
+        calls.wait.push(input)
+        if (waitImpl) return waitImpl(input)
       },
     },
   }
   return { ctx, calls }
 }
+
+function fakeLogger() {
+  const entries = { info: [], warn: [], error: [] }
+  return {
+    entries,
+    info(message) { entries.info.push(message) },
+    warn(message) { entries.warn.push(message) },
+    error(message) { entries.error.push(message) },
+  }
+}
+
+const flushNotices = () => new Promise((resolve) => setImmediate(resolve))
 
 test("contextTokens matches OpenCode's measured post-step context", () => {
   assert.equal(
@@ -63,7 +85,10 @@ test("lead sessions compact at the configured 200k threshold", async () => {
   await monitor.handleEvent(
     step("ses_lead", "msg_at", usage({ input: 199_000, output: 500, reasoning: 300, write: 200 })),
   )
-  assert.deepEqual(calls.compact, [{ sessionID: "ses_lead", delivery: "queue" }])
+  assert.equal(calls.compact.length, 1)
+  assert.equal(calls.compact[0].sessionID, "ses_lead")
+  assert.equal(calls.compact[0].delivery, "queue")
+  assert.match(calls.compact[0].id, /^msg_cct_/)
 
   await monitor.handleEvent(
     step("ses_lead", "msg_above", usage({ input: 199_001, output: 500, reasoning: 300, write: 200 })),
@@ -161,7 +186,7 @@ test("default export subscribes with the options and cleans up", async () => {
       },
       async compact(input) {
         notifyCompact(input)
-        return { id: "msg_inbox" }
+        return { id: input.id }
       },
     },
     event: {
@@ -178,9 +203,13 @@ test("default export subscribes with the options and cleans up", async () => {
   }
 
   const cleanup = await plugin.setup(ctx)
-  assert.deepEqual(await compacted, { sessionID: "ses_lead", delivery: "queue" })
+  const compactRequest = await compacted
+  assert.equal(compactRequest.sessionID, "ses_lead")
+  assert.equal(compactRequest.delivery, "queue")
+  assert.match(compactRequest.id, /^msg_cct_/)
   assert.equal(subscription.types.includes("session.inbox.cancelled"), true)
   assert.equal(subscription.types.includes("session.step.ended"), true)
+  assert.equal(subscription.types.includes("session.compaction.started"), true)
 
   cleanup()
   assert.equal(subscription.signal.aborted, true)
@@ -196,4 +225,171 @@ test("deleted sessions are forgotten", async () => {
   assert.equal(monitor.roles.has("ses_lead"), false)
   assert.equal(monitor.pending.has("ses_lead"), false)
   assert.equal(monitor.lastTrigger.has("ses_lead"), false)
+  assert.equal(monitor.requests.size, 0)
+  assert.equal(monitor.activeRequests.size, 0)
+})
+
+test("a confirmed plugin start queues an explanatory chat notice and logs completion", async () => {
+  const { ctx, calls } = fakeContext({ id: "ses_lead" })
+  const logger = fakeLogger()
+  let sequence = 0
+  const monitor = internals.createMonitor(
+    ctx,
+    { leadTokens: 200_000 },
+    { logger, createID: () => `msg_cct_test_${++sequence}` },
+  )
+
+  await monitor.handleEvent(step("ses_lead", "msg_1", usage({ input: 200_000 })))
+  const requestID = calls.compact[0].id
+  await monitor.handleEvent(started("ses_lead", requestID))
+  await flushNotices()
+
+  assert.equal(calls.synthetic.length, 1)
+  const notice = calls.synthetic[0]
+  assert.equal(notice.id, `${requestID}_notice`)
+  assert.equal(notice.sessionID, "ses_lead")
+  assert.equal(notice.delivery, "queue")
+  assert.equal(notice.resume, false)
+  assert.equal(notice.metadata.source, "context-compaction-trigger")
+  assert.equal(notice.metadata.requestID, requestID)
+  assert.equal(notice.metadata.estimatedTokens, 200_000)
+  assert.equal(notice.metadata.thresholdTokens, 200_000)
+  assert.match(notice.text, /Context Compaction Trigger/)
+  assert.match(notice.text, /200,000 tokens/)
+  assert.match(notice.text, /lead threshold/)
+  assert.match(notice.description, /compaction started/)
+
+  await monitor.handleEvent(started("ses_lead", requestID))
+  await flushNotices()
+  assert.equal(calls.synthetic.length, 1)
+
+  await monitor.handleEvent(event("session.compaction.ended", "ses_lead", { reason: "manual" }))
+  assert.equal(monitor.pending.has("ses_lead"), false)
+  assert.equal(monitor.requests.size, 0)
+  assert.equal(
+    logger.entries.info.some((line) => line.includes("compaction completed") && line.includes(requestID)),
+    true,
+  )
+})
+
+test("a start event arriving before compact returns is held until admission", async () => {
+  let resolveCompact
+  const { ctx, calls } = fakeContext({ id: "ses_lead" }, (input) =>
+    new Promise((resolve) => {
+      resolveCompact = () => resolve({ id: input.id })
+    }),
+  )
+  const monitor = internals.createMonitor(ctx, {}, { createID: () => "msg_cct_early" })
+  const triggering = monitor.handleEvent(step("ses_lead", "msg_1", usage({ input: 200_000 })))
+  await new Promise((resolve) => setImmediate(resolve))
+
+  assert.equal(calls.compact.length, 1)
+  await monitor.handleEvent(started("ses_lead", "msg_cct_early"))
+  assert.equal(calls.synthetic.length, 0)
+
+  resolveCompact()
+  await triggering
+  await flushNotices()
+  assert.equal(calls.synthetic.length, 1)
+  assert.equal(calls.synthetic[0].metadata.requestID, "msg_cct_early")
+})
+
+test("coalesced and automatic compactions are not labeled as plugin triggers", async () => {
+  const { ctx, calls } = fakeContext({ id: "ses_lead" }, () => ({ id: "msg_external" }))
+  const logger = fakeLogger()
+  const monitor = internals.createMonitor(ctx, {}, { logger, createID: () => "msg_cct_own" })
+
+  await monitor.handleEvent(step("ses_lead", "msg_1", usage({ input: 200_000 })))
+  await monitor.handleEvent(started("ses_lead", "msg_external"))
+  await monitor.handleEvent(started("ses_lead", undefined, "auto"))
+
+  assert.equal(calls.synthetic.length, 0)
+  assert.equal(logger.entries.info.some((line) => line.includes("coalesced")), true)
+  assert.equal(logger.entries.info.some((line) => line.includes("not attributed")), true)
+})
+
+test("an automatic start cannot claim an admitted plugin request", async () => {
+  const { ctx, calls } = fakeContext({ id: "ses_lead" })
+  const monitor = internals.createMonitor(ctx, {}, { createID: () => "msg_cct_own" })
+
+  await monitor.handleEvent(step("ses_lead", "msg_1", usage({ input: 200_000 })))
+  await monitor.handleEvent(started("ses_lead", undefined, "auto"))
+
+  assert.equal(calls.synthetic.length, 0)
+  assert.equal(monitor.activeRequests.has("ses_lead"), false)
+})
+
+test("a failed own compaction logs the trigger reason and applies backoff", async () => {
+  let now = 1_000
+  const { ctx } = fakeContext({ id: "ses_lead" })
+  const logger = fakeLogger()
+  const monitor = internals.createMonitor(
+    ctx,
+    {},
+    { now: () => now, logger, createID: () => "msg_cct_failure" },
+  )
+
+  await monitor.handleEvent(step("ses_lead", "msg_1", usage({ input: 200_000 })))
+  await monitor.handleEvent(started("ses_lead", "msg_cct_failure"))
+  await flushNotices()
+  await monitor.handleEvent(
+    event("session.compaction.failed", "ses_lead", {
+      inputID: "msg_cct_failure",
+      reason: "manual",
+      error: { message: "provider unavailable" },
+    }),
+  )
+
+  assert.equal(monitor.pending.has("ses_lead"), false)
+  assert.equal(monitor.retryAfter.get("ses_lead"), 61_000)
+  assert.equal(
+    logger.entries.error.some(
+      (line) =>
+        line.includes("compaction failed") &&
+        line.includes("200,000") &&
+        line.includes("provider unavailable"),
+    ),
+    true,
+  )
+})
+
+test("a notice failure does not break compaction tracking", async () => {
+  const { ctx, calls } = fakeContext({ id: "ses_lead" })
+  const logger = fakeLogger()
+  ctx.session.synthetic = async () => {
+    throw new Error("notice unavailable")
+  }
+  const monitor = internals.createMonitor(ctx, {}, { logger, createID: () => "msg_cct_notice" })
+
+  await monitor.handleEvent(step("ses_lead", "msg_1", usage({ input: 200_000 })))
+  await monitor.handleEvent(started("ses_lead", "msg_cct_notice"))
+  await flushNotices()
+  assert.equal(monitor.activeRequests.get("ses_lead"), "msg_cct_notice")
+  assert.equal(logger.entries.error.some((line) => line.includes("notice unavailable")), true)
+
+  await monitor.handleEvent(event("session.compaction.ended", "ses_lead", { reason: "manual" }))
+  assert.equal(monitor.pending.has("ses_lead"), false)
+  assert.equal(calls.compact.length, 1)
+})
+
+test("the chat notice waits until the session is idle", async () => {
+  let resolveWait
+  const { ctx, calls } = fakeContext({ id: "ses_lead" }, undefined, () =>
+    new Promise((resolve) => {
+      resolveWait = resolve
+    }),
+  )
+  const monitor = internals.createMonitor(ctx, {}, { createID: () => "msg_cct_idle" })
+
+  await monitor.handleEvent(step("ses_lead", "msg_1", usage({ input: 200_000 })))
+  await monitor.handleEvent(started("ses_lead", "msg_cct_idle"))
+  await flushNotices()
+  assert.equal(calls.wait.length, 1)
+  assert.equal(calls.synthetic.length, 0)
+
+  resolveWait()
+  await flushNotices()
+  assert.equal(calls.synthetic.length, 1)
+  assert.equal(calls.synthetic[0].resume, false)
+  assert.equal(calls.synthetic[0].delivery, "queue")
 })
