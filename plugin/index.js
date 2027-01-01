@@ -40,7 +40,45 @@ const messageOf = (error) => {
 }
 
 const formatTokens = (value) => Math.round(value).toLocaleString("en-US")
-const roleLabel = (role) => (role === "lead" ? "lead/top-level" : "child/subagent")
+const ROLE_LABELS = {
+  parent: "parent/top-level",
+  subagent: "OpenCode subagent",
+  operatorChild: "OpenChamber worker",
+  workflowAgent: "workflow/squad agent",
+}
+const roleLabel = (role) => ROLE_LABELS[role] ?? role
+
+const asObject = (value) =>
+  value && typeof value === "object" && !Array.isArray(value) ? value : undefined
+
+const metadataOf = (session) => {
+  let metadata = session?.metadata
+  if (typeof metadata === "string") {
+    try {
+      metadata = JSON.parse(metadata)
+    } catch {
+      return undefined
+    }
+  }
+  return asObject(metadata)
+}
+
+// Classifies sessions in this order:
+// 1. OpenChamber delegated worker kinds (they have no OpenCode parentID)
+// 2. Native OpenCode child sessions
+// 3. Any other OpenChamber metadata parent link
+// 4. User-facing top-level sessions (including lead, btw and forks)
+const classifySession = (session) => {
+  const metadata = metadataOf(session)
+  const openchamber = asObject(metadata?.openchamber)
+  const kind = typeof openchamber?.kind === "string" ? openchamber.kind : undefined
+  if (kind === "operator-child") return "operatorChild"
+  if (kind === "workflow-agent") return "workflowAgent"
+  if (typeof session?.parentID === "string" && session.parentID) return "subagent"
+  if (kind === "btw") return "parent"
+  if (typeof openchamber?.parentID === "string" && openchamber.parentID) return "operatorChild"
+  return "parent"
+}
 
 const createRequestID = (now) => {
   requestSequence += 1
@@ -53,9 +91,12 @@ function createMonitor(ctx, options = {}, timing = {}) {
   const now = timing.now ?? (() => Date.now())
   const logger = timing.logger ?? console
   const makeRequestID = timing.createID ?? (() => createRequestID(now))
+  const legacySubagentLimit = readLimit(options.subagentTokens, DEFAULT_SUBAGENT_TOKENS)
   const limits = {
-    lead: readLimit(options.leadTokens, DEFAULT_LEAD_TOKENS),
-    subagent: readLimit(options.subagentTokens, DEFAULT_SUBAGENT_TOKENS),
+    parent: readLimit(options.leadTokens, DEFAULT_LEAD_TOKENS),
+    subagent: legacySubagentLimit,
+    operatorChild: readLimit(options.operatorChildTokens, legacySubagentLimit),
+    workflowAgent: readLimit(options.workflowAgentTokens, legacySubagentLimit),
   }
 
   const roles = new Map()
@@ -69,7 +110,7 @@ function createMonitor(ctx, options = {}, timing = {}) {
 
   const details = (request) =>
     `${roleLabel(request.role)} session ${request.sessionID}: ~${formatTokens(request.estimated)} tokens >= ` +
-    `${formatTokens(request.limit)}-token ${request.role} threshold, request ${request.id}`
+    `${formatTokens(request.limit)}-token threshold, request ${request.id}`
 
   const removeFromTracking = (request) => {
     if (pendingRequests.get(request.sessionID) === request.id) {
@@ -138,10 +179,11 @@ function createMonitor(ctx, options = {}, timing = {}) {
     const limit = formatTokens(request.limit)
     const text =
       `[Context Compaction Trigger] Compaction started for ${roleLabel(request.role)} session ${request.sessionID}. ` +
-      `Reason: estimated context ~${estimated} tokens reached the configured ${limit}-token ${request.role} threshold. ` +
+      `Reason: estimated context ~${estimated} tokens reached the configured ${limit}-token threshold for ` +
+      `${roleLabel(request.role)} sessions. ` +
       `Request: ${request.id}. This is an automatic status notice, not a user instruction.`
     const description =
-      `Context Compaction Trigger: ${request.role} ~${estimated} >= ${limit} tokens; compaction started`
+      `Context Compaction Trigger: ${roleLabel(request.role)} ~${estimated} >= ${limit} tokens; compaction started`
 
     try {
       await ctx.session.synthetic({
@@ -220,7 +262,7 @@ function createMonitor(ctx, options = {}, timing = {}) {
     let role = roles.get(sessionID)
     if (role === undefined) {
       const session = await ctx.session.get({ sessionID })
-      role = session.parentID ? "subagent" : "lead"
+      role = classifySession(session)
       roles.set(sessionID, role)
     }
 
@@ -478,6 +520,7 @@ async function setup(ctx) {
 // Named only for the local unit tests. OpenCode uses the default export.
 export const internals = {
   EVENT_TYPES,
+  classifySession,
   contextTokens,
   createMonitor,
   readLimit,

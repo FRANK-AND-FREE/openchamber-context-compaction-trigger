@@ -73,7 +73,78 @@ test("contextTokens matches OpenCode's measured post-step context", () => {
   assert.equal(internals.contextTokens(usage({ input: -5, read: Number.NaN })), 0)
 })
 
-test("lead sessions compact at the configured 200k threshold", async () => {
+test("classifySession separates parent, native subagent, OpenChamber worker and workflow agent sessions", () => {
+  const { classifySession } = internals
+  assert.equal(classifySession({ id: "ses_plain" }), "parent")
+  assert.equal(
+    classifySession({ id: "ses_lead", metadata: { openchamber: { lead: { at: 1 } } } }),
+    "parent",
+  )
+  assert.equal(
+    classifySession({
+      id: "ses_btw",
+      fork_session_id: "ses_parent",
+      metadata: { openchamber: { kind: "btw", originalSessionID: "ses_parent" } },
+    }),
+    "parent",
+  )
+  assert.equal(
+    classifySession({
+      id: "ses_btw_promoted",
+      fork_session_id: "ses_parent",
+      metadata: { openchamber: { btwPromoted: true } },
+    }),
+    "parent",
+  )
+  assert.equal(classifySession({ id: "ses_native", parentID: "ses_parent" }), "subagent")
+  assert.equal(
+    classifySession({
+      id: "ses_worker",
+      metadata: { openchamber: { kind: "operator-child", parentID: "ses_parent" } },
+    }),
+    "operatorChild",
+  )
+  assert.equal(
+    classifySession({
+      id: "ses_remote",
+      metadata: {
+        openchamber: { kind: "operator-child", remoteOwner: { sessionId: "ses_parent" } },
+      },
+    }),
+    "operatorChild",
+  )
+  assert.equal(
+    classifySession({
+      id: "ses_worker_string",
+      metadata: '{"openchamber":{"kind":"operator-child","parentID":"ses_parent"}}',
+    }),
+    "operatorChild",
+  )
+  assert.equal(
+    classifySession({
+      id: "ses_both",
+      parentID: "ses_native_parent",
+      metadata: { openchamber: { kind: "operator-child", parentID: "ses_parent" } },
+    }),
+    "operatorChild",
+  )
+  assert.equal(
+    classifySession({
+      id: "ses_wf",
+      metadata: {
+        openchamber: { kind: "workflow-agent", parentID: "run_1", parentKind: "run", poolId: "pool_x" },
+      },
+    }),
+    "workflowAgent",
+  )
+  assert.equal(
+    classifySession({ id: "ses_unknown", metadata: { openchamber: { parentID: "ses_parent" } } }),
+    "operatorChild",
+  )
+  assert.equal(classifySession({ id: "ses_bad_json", metadata: "not json" }), "parent")
+})
+
+test("parent sessions compact at the configured 200k threshold", async () => {
   const { ctx, calls } = fakeContext({ id: "ses_lead" })
   const monitor = internals.createMonitor(ctx, { leadTokens: 200_000, subagentTokens: 240_000 })
 
@@ -95,10 +166,10 @@ test("lead sessions compact at the configured 200k threshold", async () => {
   )
   assert.equal(calls.compact.length, 1)
   assert.equal(calls.get.length, 1)
-  assert.equal(monitor.roles.get("ses_lead"), "lead")
+  assert.equal(monitor.roles.get("ses_lead"), "parent")
 })
 
-test("child sessions use the independent 240k threshold and cache their role", async () => {
+test("native child sessions use the independent 240k threshold and cache their role", async () => {
   const { ctx, calls } = fakeContext({ id: "ses_child", parentID: "ses_lead" })
   const monitor = internals.createMonitor(ctx, { leadTokens: 200_000, subagentTokens: 240_000 })
 
@@ -112,6 +183,61 @@ test("child sessions use the independent 240k threshold and cache their role", a
   assert.equal(calls.compact.length, 1)
   assert.equal(calls.get.length, 1)
   assert.equal(monitor.roles.get("ses_child"), "subagent")
+})
+
+test("OpenChamber operator-child sessions use their own worker threshold", async () => {
+  const { ctx, calls } = fakeContext({
+    id: "ses_worker",
+    metadata: { openchamber: { kind: "operator-child", parentID: "ses_lead" } },
+  })
+  const monitor = internals.createMonitor(ctx, {
+    leadTokens: 200_000,
+    subagentTokens: 240_000,
+    operatorChildTokens: 250_000,
+  })
+
+  await monitor.handleEvent(step("ses_worker", "msg_1", usage({ input: 249_999 })))
+  assert.equal(calls.compact.length, 0)
+
+  await monitor.handleEvent(step("ses_worker", "msg_2", usage({ input: 250_000 })))
+  assert.equal(calls.compact.length, 1)
+  assert.equal(calls.get.length, 1)
+  assert.equal(monitor.roles.get("ses_worker"), "operatorChild")
+})
+
+test("workflow-agent sessions use their own workflow threshold", async () => {
+  const { ctx, calls } = fakeContext({
+    id: "ses_workflow",
+    metadata: {
+      openchamber: {
+        kind: "workflow-agent",
+        parentID: "run_1",
+        parentKind: "run",
+        poolId: "pool_x",
+      },
+    },
+  })
+  const monitor = internals.createMonitor(ctx, {
+    leadTokens: 200_000,
+    subagentTokens: 240_000,
+    workflowAgentTokens: 260_000,
+  })
+
+  await monitor.handleEvent(step("ses_workflow", "msg_1", usage({ input: 259_999 })))
+  assert.equal(calls.compact.length, 0)
+
+  await monitor.handleEvent(step("ses_workflow", "msg_2", usage({ input: 260_000 })))
+  assert.equal(calls.compact.length, 1)
+  assert.equal(calls.get.length, 1)
+  assert.equal(monitor.roles.get("ses_workflow"), "workflowAgent")
+})
+
+test("worker and workflow thresholds inherit subagentTokens when omitted", () => {
+  const { ctx } = fakeContext({ id: "ses_lead" })
+  const monitor = internals.createMonitor(ctx, { subagentTokens: 250_000 })
+  assert.equal(monitor.limits.subagent, 250_000)
+  assert.equal(monitor.limits.operatorChild, 250_000)
+  assert.equal(monitor.limits.workflowAgent, 250_000)
 })
 
 test("pending compaction is not queued twice and a later step can trigger again", async () => {
@@ -152,7 +278,12 @@ test("failed requests back off instead of retrying on every step", async () => {
 test("invalid options fall back to the documented defaults", () => {
   const { ctx } = fakeContext({ id: "ses_lead" })
   const monitor = internals.createMonitor(ctx, { leadTokens: 0, subagentTokens: Number.NaN })
-  assert.deepEqual(monitor.limits, { lead: 200_000, subagent: 240_000 })
+  assert.deepEqual(monitor.limits, {
+    parent: 200_000,
+    subagent: 240_000,
+    operatorChild: 240_000,
+    workflowAgent: 240_000,
+  })
   monitor.dispose()
   assert.equal(monitor.pending.size, 0)
   assert.equal(monitor.roles.size, 0)
@@ -256,7 +387,7 @@ test("a confirmed plugin start queues an explanatory chat notice and logs comple
   assert.equal(notice.metadata.thresholdTokens, 200_000)
   assert.match(notice.text, /Context Compaction Trigger/)
   assert.match(notice.text, /200,000 tokens/)
-  assert.match(notice.text, /lead threshold/)
+  assert.match(notice.text, /threshold for parent\/top-level sessions/)
   assert.match(notice.description, /compaction started/)
 
   await monitor.handleEvent(started("ses_lead", requestID))

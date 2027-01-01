@@ -21,9 +21,9 @@
         "options": [
           {
             "id": "leadTokens",
-            "label": "Lead-Sessions (Token)",
+            "label": "Parent-Sessions (Token)",
             "type": "number",
-            "description": "Ab diesem geschätzten Kontext fordert das Plugin die vorhandene OpenCode-Compaction für eine Top-Level-Session an.",
+            "description": "Ab diesem geschätzten Kontext fordert das Plugin die vorhandene OpenCode-Compaction für eine Parent-Session an (Top-Level, Lead, btw und Forks).",
             "default": 200000,
             "min": 1000,
             "max": 10000000,
@@ -31,9 +31,29 @@
           },
           {
             "id": "subagentTokens",
-            "label": "Subagenten (Token)",
+            "label": "OpenCode-Subagenten (Token)",
             "type": "number",
-            "description": "Ab diesem geschätzten Kontext fordert das Plugin die vorhandene OpenCode-Compaction für eine Child-Session an.",
+            "description": "Ab diesem geschätzten Kontext fordert das Plugin die vorhandene OpenCode-Compaction für einen nativen OpenCode-Subagenten an (Child-Session mit parentID).",
+            "default": 240000,
+            "min": 1000,
+            "max": 10000000,
+            "step": 1000
+          },
+          {
+            "id": "operatorChildTokens",
+            "label": "OpenChamber-Worker (Token)",
+            "type": "number",
+            "description": "Ab diesem geschätzten Kontext fordert das Plugin die vorhandene OpenCode-Compaction für eine OpenChamber-Worker-Session an (operator-child, z. B. ownWork).",
+            "default": 240000,
+            "min": 1000,
+            "max": 10000000,
+            "step": 1000
+          },
+          {
+            "id": "workflowAgentTokens",
+            "label": "Workflow-/Squad-Agenten (Token)",
+            "type": "number",
+            "description": "Ab diesem geschätzten Kontext fordert das Plugin die vorhandene OpenCode-Compaction für einen Workflow-/Squad-Agenten an (workflow-agent).",
             "default": 240000,
             "min": 1000,
             "max": 10000000,
