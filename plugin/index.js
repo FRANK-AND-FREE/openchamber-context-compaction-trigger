@@ -1,5 +1,6 @@
 const DEFAULT_LEAD_TOKENS = 200_000
 const DEFAULT_SUBAGENT_TOKENS = 240_000
+const DEFAULT_DELIVERY_MODE = "queue"
 const MIN_LIMIT_TOKENS = 1_000
 const PENDING_TIMEOUT_MS = 5 * 60_000
 const FAILURE_BACKOFF_MS = 60_000
@@ -33,6 +34,10 @@ const readLimit = (value, fallback) =>
   typeof value === "number" && Number.isFinite(value) && value >= MIN_LIMIT_TOKENS
     ? Math.round(value)
     : fallback
+
+const DELIVERY_MODES = new Set(["queue", "steer"])
+const readDeliveryMode = (value) =>
+  typeof value === "string" && DELIVERY_MODES.has(value) ? value : DEFAULT_DELIVERY_MODE
 
 const messageOf = (error) => {
   if (error && typeof error.message === "string") return error.message
@@ -92,6 +97,7 @@ function createMonitor(ctx, options = {}, timing = {}) {
   const logger = timing.logger ?? console
   const makeRequestID = timing.createID ?? (() => createRequestID(now))
   const legacySubagentLimit = readLimit(options.subagentTokens, DEFAULT_SUBAGENT_TOKENS)
+  const deliveryMode = readDeliveryMode(options.deliveryMode)
   const limits = {
     parent: readLimit(options.leadTokens, DEFAULT_LEAD_TOKENS),
     subagent: legacySubagentLimit,
@@ -292,7 +298,7 @@ function createMonitor(ctx, options = {}, timing = {}) {
       const admitted = await ctx.session.compact({
         sessionID,
         id: request.id,
-        delivery: "queue",
+        delivery: deliveryMode,
       })
       if (requests.get(request.id) !== request) return
 
@@ -443,6 +449,7 @@ function createMonitor(ctx, options = {}, timing = {}) {
 
   return {
     handleEvent,
+    deliveryMode,
     limits,
     roles,
     pending,
@@ -523,6 +530,7 @@ export const internals = {
   classifySession,
   contextTokens,
   createMonitor,
+  readDeliveryMode,
   readLimit,
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "context-compaction-trigger",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -58,6 +58,23 @@
             "min": 1000,
             "max": 10000000,
             "step": 1000
+          },
+          {
+            "id": "deliveryMode",
+            "label": "Compaction delivery mode",
+            "type": "select",
+            "description": "How compaction requests are delivered. Queue waits for a turn boundary or idle session and never overtakes waiting user messages; steer runs before the next model call and can compact mid-turn, which may lose details not yet saved to files.",
+            "default": "queue",
+            "choices": [
+              {
+                "label": "Queue (wait for turn boundary or idle)",
+                "value": "queue"
+              },
+              {
+                "label": "Steer (run before next model call)",
+                "value": "steer"
+              }
+            ]
           }
         ]
       }

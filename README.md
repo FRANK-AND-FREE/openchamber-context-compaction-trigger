@@ -20,7 +20,7 @@ Classification checks `openchamber.kind` first, then `session.parentID`, then an
 
 All four thresholds can be changed under **Settings → Extensions → Context Compaction Trigger**. The option IDs `leadTokens` and `subagentTokens` are kept for compatibility; the new fields are `operatorChildTokens` and `workflowAgentTokens` (if omitted, they inherit `subagentTokens`).
 
-Compaction requests use `delivery: "queue"` and do not overtake waiting user messages. Duplicate, failed and deleted sessions are handled; failed requests retry after 60 seconds.
+Compaction requests default to `delivery: "queue"` and do not overtake waiting user messages. Under **Settings → Extensions → Context Compaction Trigger**, `deliveryMode` can be switched to `steer`, which runs the compaction before the next model call even during a long turn. `steer` may compact before findings are saved to files, so use it deliberately for long-running sessions. Duplicate, failed and deleted sessions are handled; failed requests retry after 60 seconds.
 
 ## Notices and logs
 

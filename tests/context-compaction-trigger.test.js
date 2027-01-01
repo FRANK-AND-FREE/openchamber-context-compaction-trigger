@@ -240,6 +240,32 @@ test("worker and workflow thresholds inherit subagentTokens when omitted", () =>
   assert.equal(monitor.limits.workflowAgent, 250_000)
 })
 
+test("delivery mode defaults to queue and can be configured to steer", async () => {
+  const defaultContext = fakeContext({ id: "ses_lead" })
+  const defaultMonitor = internals.createMonitor(defaultContext.ctx)
+  assert.equal(defaultMonitor.deliveryMode, "queue")
+  await defaultMonitor.handleEvent(step("ses_lead", "msg_1", usage({ input: 200_000 })))
+  assert.equal(defaultContext.calls.compact[0].delivery, "queue")
+
+  const steerContext = fakeContext({ id: "ses_lead" })
+  const steerMonitor = internals.createMonitor(steerContext.ctx, { deliveryMode: "steer" })
+  assert.equal(steerMonitor.deliveryMode, "steer")
+  await steerMonitor.handleEvent(step("ses_lead", "msg_2", usage({ input: 200_000 })))
+  assert.equal(steerContext.calls.compact[0].delivery, "steer")
+})
+
+test("invalid delivery mode falls back to queue", () => {
+  const { ctx, calls } = fakeContext({ id: "ses_lead" })
+  const monitor = internals.createMonitor(ctx, { deliveryMode: "invalid" })
+  assert.equal(monitor.deliveryMode, "queue")
+  assert.equal(internals.readDeliveryMode("steer"), "steer")
+  assert.equal(internals.readDeliveryMode(undefined), "queue")
+  assert.equal(internals.readDeliveryMode(42), "queue")
+  return monitor
+    .handleEvent(step("ses_lead", "msg_1", usage({ input: 200_000 })))
+    .then(() => assert.equal(calls.compact[0].delivery, "queue"))
+})
+
 test("pending compaction is not queued twice and a later step can trigger again", async () => {
   const { ctx, calls } = fakeContext({ id: "ses_lead" })
   const monitor = internals.createMonitor(ctx)
