@@ -1,6 +1,6 @@
 {
   "name": "context-compaction-trigger",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,9 +21,9 @@
         "options": [
           {
             "id": "leadTokens",
-            "label": "Parent-Sessions (Token)",
+            "label": "Parent sessions (tokens)",
             "type": "number",
-            "description": "Ab diesem geschätzten Kontext fordert das Plugin die vorhandene OpenCode-Compaction für eine Parent-Session an (Top-Level, Lead, btw und Forks).",
+            "description": "Requests OpenCode's existing compaction once estimated context for a parent session reaches this value (top-level, lead, btw and forks).",
             "default": 200000,
             "min": 1000,
             "max": 10000000,
@@ -31,9 +31,9 @@
           },
           {
             "id": "subagentTokens",
-            "label": "OpenCode-Subagenten (Token)",
+            "label": "OpenCode subagents (tokens)",
             "type": "number",
-            "description": "Ab diesem geschätzten Kontext fordert das Plugin die vorhandene OpenCode-Compaction für einen nativen OpenCode-Subagenten an (Child-Session mit parentID).",
+            "description": "Requests OpenCode's existing compaction once estimated context for a native OpenCode subagent reaches this value (child session with parentID).",
             "default": 240000,
             "min": 1000,
             "max": 10000000,
@@ -41,9 +41,9 @@
           },
           {
             "id": "operatorChildTokens",
-            "label": "OpenChamber-Worker (Token)",
+            "label": "OpenChamber workers (tokens)",
             "type": "number",
-            "description": "Ab diesem geschätzten Kontext fordert das Plugin die vorhandene OpenCode-Compaction für eine OpenChamber-Worker-Session an (operator-child, z. B. ownWork).",
+            "description": "Requests OpenCode's existing compaction once estimated context for an OpenChamber worker session reaches this value (operator-child, e.g. ownWork).",
             "default": 240000,
             "min": 1000,
             "max": 10000000,
@@ -51,9 +51,9 @@
           },
           {
             "id": "workflowAgentTokens",
-            "label": "Workflow-/Squad-Agenten (Token)",
+            "label": "Workflow/squad agents (tokens)",
             "type": "number",
-            "description": "Ab diesem geschätzten Kontext fordert das Plugin die vorhandene OpenCode-Compaction für einen Workflow-/Squad-Agenten an (workflow-agent).",
+            "description": "Requests OpenCode's existing compaction once estimated context for a workflow/squad agent reaches this value (workflow-agent).",
             "default": 240000,
             "min": 1000,
             "max": 10000000,
