@@ -169,17 +169,17 @@ test("parent sessions compact at the configured 200k threshold", async () => {
   assert.equal(monitor.roles.get("ses_lead"), "parent")
 })
 
-test("native child sessions use the independent 240k threshold and cache their role", async () => {
+test("native child sessions use the default 150k threshold and cache their role", async () => {
   const { ctx, calls } = fakeContext({ id: "ses_child", parentID: "ses_lead" })
-  const monitor = internals.createMonitor(ctx, { leadTokens: 200_000, subagentTokens: 240_000 })
+  const monitor = internals.createMonitor(ctx)
 
-  await monitor.handleEvent(step("ses_child", "msg_1", usage({ input: 220_000 })))
+  await monitor.handleEvent(step("ses_child", "msg_1", usage({ input: 149_000 })))
   assert.equal(calls.compact.length, 0)
 
-  await monitor.handleEvent(step("ses_child", "msg_2", usage({ input: 239_999 })))
+  await monitor.handleEvent(step("ses_child", "msg_2", usage({ input: 149_999 })))
   assert.equal(calls.compact.length, 0)
 
-  await monitor.handleEvent(step("ses_child", "msg_3", usage({ input: 240_000 })))
+  await monitor.handleEvent(step("ses_child", "msg_3", usage({ input: 150_000 })))
   assert.equal(calls.compact.length, 1)
   assert.equal(calls.get.length, 1)
   assert.equal(monitor.roles.get("ses_child"), "subagent")
@@ -306,9 +306,9 @@ test("invalid options fall back to the documented defaults", () => {
   const monitor = internals.createMonitor(ctx, { leadTokens: 0, subagentTokens: Number.NaN })
   assert.deepEqual(monitor.limits, {
     parent: 200_000,
-    subagent: 240_000,
-    operatorChild: 240_000,
-    workflowAgent: 240_000,
+    subagent: 150_000,
+    operatorChild: 150_000,
+    workflowAgent: 150_000,
   })
   monitor.dispose()
   assert.equal(monitor.pending.size, 0)

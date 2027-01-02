@@ -1,6 +1,6 @@
 {
   "name": "context-compaction-trigger",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -34,7 +34,7 @@
             "label": "OpenCode subagents (tokens)",
             "type": "number",
             "description": "Requests OpenCode's existing compaction once estimated context for a native OpenCode subagent reaches this value (child session with parentID).",
-            "default": 240000,
+            "default": 150000,
             "min": 1000,
             "max": 10000000,
             "step": 1000
@@ -44,7 +44,7 @@
             "label": "OpenChamber workers (tokens)",
             "type": "number",
             "description": "Requests OpenCode's existing compaction once estimated context for an OpenChamber worker session reaches this value (operator-child, e.g. ownWork).",
-            "default": 240000,
+            "default": 150000,
             "min": 1000,
             "max": 10000000,
             "step": 1000
@@ -54,7 +54,7 @@
             "label": "Workflow/squad agents (tokens)",
             "type": "number",
             "description": "Requests OpenCode's existing compaction once estimated context for a workflow/squad agent reaches this value (workflow-agent).",
-            "default": 240000,
+            "default": 150000,
             "min": 1000,
             "max": 10000000,
             "step": 1000

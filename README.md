@@ -12,9 +12,9 @@ An OpenChamber extension with an OpenCode plugin that requests OpenCode's compac
 | Session type | Detection | Default |
 |---|---|---|
 | Parent session (top-level, lead, `btw`, forks) | no parent link | 200,000 tokens |
-| Native OpenCode subagent | `session.parentID` | 240,000 tokens |
-| OpenChamber worker (e.g. ownWork) | `metadata.openchamber.kind = "operator-child"` | 240,000 tokens |
-| Workflow/squad agent | `metadata.openchamber.kind = "workflow-agent"` | 240,000 tokens |
+| Native OpenCode subagent | `session.parentID` | 150,000 tokens |
+| OpenChamber worker (e.g. ownWork) | `metadata.openchamber.kind = "operator-child"` | 150,000 tokens |
+| Workflow/squad agent | `metadata.openchamber.kind = "workflow-agent"` | 150,000 tokens |
 
 Classification checks `openchamber.kind` first, then `session.parentID`, then any other `metadata.openchamber.parentID` (worker fallback); everything else is a parent session. This also catches OpenChamber workers that are top-level in OpenCode (`parent_id = null`).
 
