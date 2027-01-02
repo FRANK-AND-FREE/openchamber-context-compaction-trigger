@@ -36,8 +36,11 @@ const readLimit = (value, fallback) =>
     : fallback
 
 const DELIVERY_MODES = new Set(["queue", "steer"])
-const readDeliveryMode = (value) =>
-  typeof value === "string" && DELIVERY_MODES.has(value) ? value : DEFAULT_DELIVERY_MODE
+const readDeliveryMode = (value, fallback = DEFAULT_DELIVERY_MODE) => {
+  if (typeof value === "string" && DELIVERY_MODES.has(value)) return value
+  if (typeof fallback === "string" && DELIVERY_MODES.has(fallback)) return fallback
+  return DEFAULT_DELIVERY_MODE
+}
 
 const messageOf = (error) => {
   if (error && typeof error.message === "string") return error.message
@@ -97,7 +100,13 @@ function createMonitor(ctx, options = {}, timing = {}) {
   const logger = timing.logger ?? console
   const makeRequestID = timing.createID ?? (() => createRequestID(now))
   const legacySubagentLimit = readLimit(options.subagentTokens, DEFAULT_SUBAGENT_TOKENS)
-  const deliveryMode = readDeliveryMode(options.deliveryMode)
+  const legacyDeliveryMode = readDeliveryMode(options.deliveryMode)
+  const deliveryModes = {
+    parent: readDeliveryMode(options.leadDeliveryMode, legacyDeliveryMode),
+    subagent: readDeliveryMode(options.subagentDeliveryMode, legacyDeliveryMode),
+    operatorChild: readDeliveryMode(options.operatorChildDeliveryMode, legacyDeliveryMode),
+    workflowAgent: readDeliveryMode(options.workflowAgentDeliveryMode, legacyDeliveryMode),
+  }
   const limits = {
     parent: readLimit(options.leadTokens, DEFAULT_LEAD_TOKENS),
     subagent: legacySubagentLimit,
@@ -298,7 +307,7 @@ function createMonitor(ctx, options = {}, timing = {}) {
       const admitted = await ctx.session.compact({
         sessionID,
         id: request.id,
-        delivery: deliveryMode,
+        delivery: deliveryModes[role],
       })
       if (requests.get(request.id) !== request) return
 
@@ -449,7 +458,7 @@ function createMonitor(ctx, options = {}, timing = {}) {
 
   return {
     handleEvent,
-    deliveryMode,
+    deliveryModes,
     limits,
     roles,
     pending,

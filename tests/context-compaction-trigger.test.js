@@ -240,30 +240,119 @@ test("worker and workflow thresholds inherit subagentTokens when omitted", () =>
   assert.equal(monitor.limits.workflowAgent, 250_000)
 })
 
-test("delivery mode defaults to queue and can be configured to steer", async () => {
+test("delivery mode defaults to queue for every session type and can be configured per type", async () => {
   const defaultContext = fakeContext({ id: "ses_lead" })
   const defaultMonitor = internals.createMonitor(defaultContext.ctx)
-  assert.equal(defaultMonitor.deliveryMode, "queue")
+  assert.deepEqual(defaultMonitor.deliveryModes, {
+    parent: "queue",
+    subagent: "queue",
+    operatorChild: "queue",
+    workflowAgent: "queue",
+  })
   await defaultMonitor.handleEvent(step("ses_lead", "msg_1", usage({ input: 200_000 })))
   assert.equal(defaultContext.calls.compact[0].delivery, "queue")
 
-  const steerContext = fakeContext({ id: "ses_lead" })
-  const steerMonitor = internals.createMonitor(steerContext.ctx, { deliveryMode: "steer" })
-  assert.equal(steerMonitor.deliveryMode, "steer")
-  await steerMonitor.handleEvent(step("ses_lead", "msg_2", usage({ input: 200_000 })))
-  assert.equal(steerContext.calls.compact[0].delivery, "steer")
+  const { ctx, calls } = fakeContext({
+    id: "unused",
+    parentID: "ses_parent",
+    metadata: { openchamber: { kind: "operator-child", parentID: "ses_parent" } },
+  })
+  const monitor = internals.createMonitor(ctx, {
+    leadDeliveryMode: "steer",
+    subagentDeliveryMode: "queue",
+    operatorChildDeliveryMode: "steer",
+    workflowAgentDeliveryMode: "queue",
+  })
+  assert.deepEqual(monitor.deliveryModes, {
+    parent: "steer",
+    subagent: "queue",
+    operatorChild: "steer",
+    workflowAgent: "queue",
+  })
 })
 
-test("invalid delivery mode falls back to queue", () => {
+test("each session type uses its own configured delivery mode", async () => {
+  const sessions = {
+    ses_parent: { id: "ses_parent" },
+    ses_subagent: { id: "ses_subagent", parentID: "ses_parent" },
+    ses_worker: {
+      id: "ses_worker",
+      metadata: { openchamber: { kind: "operator-child", parentID: "ses_parent" } },
+    },
+    ses_workflow: {
+      id: "ses_workflow",
+      metadata: { openchamber: { kind: "workflow-agent", parentID: "run_1" } },
+    },
+  }
+  const { ctx, calls } = fakeContext(null)
+  ctx.session.get = async (input) => sessions[input.sessionID]
+  const monitor = internals.createMonitor(ctx, {
+    leadDeliveryMode: "steer",
+    subagentDeliveryMode: "queue",
+    operatorChildDeliveryMode: "steer",
+    workflowAgentDeliveryMode: "queue",
+  })
+
+  await monitor.handleEvent(step("ses_parent", "msg_parent", usage({ input: 200_000 })))
+  await monitor.handleEvent(step("ses_subagent", "msg_subagent", usage({ input: 150_000 })))
+  await monitor.handleEvent(step("ses_worker", "msg_worker", usage({ input: 150_000 })))
+  await monitor.handleEvent(step("ses_workflow", "msg_workflow", usage({ input: 150_000 })))
+
+  assert.deepEqual(
+    calls.compact.map((request) => [request.sessionID, request.delivery]),
+    [
+      ["ses_parent", "steer"],
+      ["ses_subagent", "queue"],
+      ["ses_worker", "steer"],
+      ["ses_workflow", "queue"],
+    ],
+  )
+})
+
+test("legacy deliveryMode is a fallback for session types without their own mode", () => {
+  const { ctx } = fakeContext({ id: "ses_lead" })
+  const legacy = internals.createMonitor(ctx, { deliveryMode: "steer" })
+  assert.deepEqual(legacy.deliveryModes, {
+    parent: "steer",
+    subagent: "steer",
+    operatorChild: "steer",
+    workflowAgent: "steer",
+  })
+
+  const mixed = internals.createMonitor(ctx, {
+    deliveryMode: "steer",
+    subagentDeliveryMode: "queue",
+  })
+  assert.deepEqual(mixed.deliveryModes, {
+    parent: "steer",
+    subagent: "queue",
+    operatorChild: "steer",
+    workflowAgent: "steer",
+  })
+})
+
+test("invalid delivery modes fall back to queue", async () => {
   const { ctx, calls } = fakeContext({ id: "ses_lead" })
-  const monitor = internals.createMonitor(ctx, { deliveryMode: "invalid" })
-  assert.equal(monitor.deliveryMode, "queue")
+  const monitor = internals.createMonitor(ctx, {
+    deliveryMode: "invalid",
+    leadDeliveryMode: "invalid",
+    subagentDeliveryMode: 42,
+  })
+  assert.deepEqual(monitor.deliveryModes, {
+    parent: "queue",
+    subagent: "queue",
+    operatorChild: "queue",
+    workflowAgent: "queue",
+  })
   assert.equal(internals.readDeliveryMode("steer"), "steer")
   assert.equal(internals.readDeliveryMode(undefined), "queue")
   assert.equal(internals.readDeliveryMode(42), "queue")
-  return monitor
-    .handleEvent(step("ses_lead", "msg_1", usage({ input: 200_000 })))
-    .then(() => assert.equal(calls.compact[0].delivery, "queue"))
+  assert.equal(internals.readDeliveryMode("bogus"), "queue")
+  assert.equal(internals.readDeliveryMode("bogus", "steer"), "steer")
+  assert.equal(internals.readDeliveryMode(undefined, "bogus"), "queue")
+
+  await monitor.handleEvent(step("ses_lead", "msg_1", usage({ input: 200_000 })))
+  assert.equal(calls.compact[0].delivery, "queue")
 })
 
 test("pending compaction is not queued twice and a later step can trigger again", async () => {
